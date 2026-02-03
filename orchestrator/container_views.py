@@ -84,7 +84,56 @@ def container_create(request):
         success, message = service.create_container(container)
         
         if success:
-            messages.success(request, message)
+            # Configure Nginx and SSL automatically if domain is provided
+            custom_domain = request.POST.get('custom_domain', '').strip()
+            ssl_email = request.POST.get('ssl_email', request.user.email)
+            
+            if custom_domain:
+                import time
+                time.sleep(2)  # Wait for container to be fully ready
+                
+                print("=" * 50)
+                print("CONFIGURING NGINX AND SSL FOR CONTAINER")
+                print("=" * 50)
+                print(f"Container: {container.name}")
+                print(f"Domain: {custom_domain}")
+                print(f"Port: {container.port}")
+                print(f"Email: {ssl_email}")
+                
+                from .services import NginxService
+                nginx_service = NginxService()
+                
+                # Create a temporary instance-like object for nginx service
+                class ContainerAdapter:
+                    def __init__(self, container):
+                        self.name = container.name
+                        self.port = container.port
+                        self.custom_domain = custom_domain
+                
+                adapter = ContainerAdapter(container)
+                
+                success_nginx, message_nginx = nginx_service.configure_nginx_for_instance(
+                    adapter,
+                    custom_domain,
+                    container.port,
+                    ssl_email
+                )
+                
+                if success_nginx:
+                    container.custom_domain = custom_domain
+                    container.ssl_enabled = True
+                    container.ssl_email = ssl_email
+                    container.save()
+                    messages.success(request, f'✅ Container created and configured with SSL at https://{custom_domain}')
+                    print(f"✅ {message_nginx}")
+                else:
+                    messages.warning(request, f'⚠️ Container created but SSL setup had issues: {message_nginx}')
+                    print(f"⚠️ {message_nginx}")
+                
+                print("=" * 50)
+            else:
+                messages.success(request, message)
+            
             return redirect('container-detail', pk=container.pk)
         else:
             messages.error(request, message)

@@ -1132,3 +1132,145 @@ class OdooModuleService:
             return False, "El archivo no es un ZIP válido", None
         except Exception as e:
             return False, f"Error inesperado: {str(e)}", None
+
+
+class NginxService:
+    """Service for managing Nginx configuration for instances"""
+    
+    @staticmethod
+    def configure_nginx_for_instance(instance, domain, port, email):
+        """
+        Configure Nginx with SSL for an Odoo instance
+        
+        Args:
+            instance: Instance object
+            domain: Full domain (e.g., imp.mxcluster.com)
+            port: Docker port for the instance
+            email: Email for Let's Encrypt
+            
+        Returns:
+            tuple: (success: bool, message: str)
+        """
+        import subprocess
+        import os
+        
+        try:
+            # 1. Create Nginx configuration
+            nginx_config = f"""
+# Odoo instance: {instance.name}
+server {{
+    server_name {domain};
+
+    client_max_body_size 100M;
+    proxy_read_timeout 720s;
+    proxy_connect_timeout 720s;
+    proxy_send_timeout 720s;
+
+    # Odoo log files
+    access_log /var/log/nginx/odoo-{instance.name}-access.log;
+    error_log /var/log/nginx/odoo-{instance.name}-error.log;
+
+    # Redirect websocket requests
+    location /websocket {{
+        proxy_pass http://localhost:{port};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_redirect off;
+    }}
+
+    # Redirect longpoll requests
+    location /longpolling {{
+        proxy_pass http://localhost:{port};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_redirect off;
+    }}
+
+    # All other requests
+    location / {{
+        proxy_pass http://localhost:{port};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_redirect off;
+    }}
+
+    listen 80;
+}}
+"""
+            
+            # 2. Write configuration to sites-available
+            config_file = f"/etc/nginx/sites-available/odoo-{instance.name}"
+            with open(config_file, 'w') as f:
+                f.write(nginx_config)
+            
+            # 3. Create symlink to sites-enabled
+            enabled_link = f"/etc/nginx/sites-enabled/odoo-{instance.name}"
+            if not os.path.exists(enabled_link):
+                os.symlink(config_file, enabled_link)
+            
+            # 4. Test Nginx configuration
+            result = subprocess.run(['nginx', '-t'], capture_output=True, text=True)
+            if result.returncode != 0:
+                return False, f"Error en configuración de Nginx: {result.stderr}"
+            
+            # 5. Reload Nginx
+            subprocess.run(['systemctl', 'reload', 'nginx'], check=True)
+            
+            # 6. Generate SSL certificate with certbot
+            certbot_cmd = [
+                'certbot', '--nginx', '-d', domain,
+                '--non-interactive', '--agree-tos',
+                '--email', email
+            ]
+            
+            result = subprocess.run(certbot_cmd, capture_output=True, text=True)
+            
+            if result.returncode == 0:
+                return True, f"Nginx y SSL configurados exitosamente para {domain}"
+            else:
+                # Even if SSL fails, Nginx is configured for HTTP
+                return True, f"Nginx configurado. SSL: {result.stderr}"
+                
+        except Exception as e:
+            return False, f"Error configurando Nginx: {str(e)}"
+    
+    @staticmethod
+    def remove_nginx_config(instance):
+        """Remove Nginx configuration for an instance"""
+        import os
+        import subprocess
+        
+        try:
+            config_file = f"/etc/nginx/sites-available/odoo-{instance.name}"
+            enabled_link = f"/etc/nginx/sites-enabled/odoo-{instance.name}"
+            
+            # Remove symlink
+            if os.path.exists(enabled_link):
+                os.remove(enabled_link)
+            
+            # Remove config file
+            if os.path.exists(config_file):
+                os.remove(config_file)
+            
+            # Reload Nginx
+            subprocess.run(['systemctl', 'reload', 'nginx'], check=True)
+            
+            return True, "Configuración de Nginx eliminada"
+        except Exception as e:
+            return False, f"Error eliminando configuración: {str(e)}"

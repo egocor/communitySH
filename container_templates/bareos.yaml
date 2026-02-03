@@ -1,0 +1,28 @@
+name: bareos
+display_name: "Bareos"
+description: "Backup and recovery system for enterprise environments"
+icon: "database"
+image: "barcus/bareos-webui:latest"
+container_port: 9100
+default_port: 9100
+
+environment:
+  BAREOS_DIR_HOST: "bareos-dir"
+  BAREOS_SD_HOST: "bareos-sd"
+  PHP_FPM_HOST: "bareos-webui"
+  PHP_FPM_PORT: "9000"
+
+volumes:
+  bareos_config:
+    host: "bareos_config"
+    container: "/etc/bareos-webui"
+  bareos_data:
+    host: "bareos_data"
+    container: "/var/lib/bareos"
+
+network: "traefik"
+
+labels:
+  traefik.enable: "true"
+  traefik.http.routers.bareos.rule: "Host(`{container_name}.localhost`)"
+  traefik.http.services.bareos.loadbalancer.server.port: "9100"

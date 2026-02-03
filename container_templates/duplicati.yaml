@@ -1,0 +1,31 @@
+name: duplicati
+display_name: "Duplicati"
+description: "Simple backup solution with web UI - supports cloud storage"
+icon: "cloud-upload"
+image: "linuxserver/duplicati:latest"
+container_port: 8200
+default_port: 8200
+
+environment:
+  PUID: "1000"
+  PGID: "1000"
+  TZ: "UTC"
+  SETTINGS_ENCRYPTION_KEY: "changeme-please-change-this-key"
+
+volumes:
+  duplicati_config:
+    host: "duplicati_config"
+    container: "/config"
+  duplicati_backups:
+    host: "/opt/community-sh/backups"
+    container: "/backups"
+  duplicati_source:
+    host: "/opt/community-sh/instances"
+    container: "/source"
+
+network: "traefik"
+
+labels:
+  traefik.enable: "true"
+  traefik.http.routers.duplicati.rule: "Host(`{container_name}.localhost`)"
+  traefik.http.services.duplicati.loadbalancer.server.port: "8200"

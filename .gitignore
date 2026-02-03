@@ -31,6 +31,11 @@ db.sqlite3-journal
 /media
 /staticfiles
 .env
+.env.backup
+
+# Instances and local data
+/instances/
+docker-compose.yml.backup
 
 # Backups
 backups/*.zip

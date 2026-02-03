@@ -187,6 +187,36 @@
                     <textarea id="description" name="description" rows="3" x-model="description"
                         class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"></textarea>
                 </div>
+
+                <!-- Domain & SSL Configuration -->
+                <div class="rounded-lg border-2 border-dashed border-muted p-4 space-y-4">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i data-lucide="globe" class="h-4 w-4 text-primary"></i>
+                        <h4 class="font-medium text-sm">Domain & SSL Configuration (Optional)</h4>
+                    </div>
+                    
+                    <div class="grid md:grid-cols-2 gap-4">
+                        <div class="space-y-2">
+                            <label for="custom_domain" class="text-sm font-medium">Custom Domain</label>
+                            <input type="text" id="custom_domain" name="custom_domain"
+                                class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                placeholder="duplicati.mxcluster.com">
+                            <p class="text-xs text-muted-foreground">
+                                SSL certificate will be generated automatically with Let's Encrypt
+                            </p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <label for="ssl_email" class="text-sm font-medium">SSL Email</label>
+                            <input type="email" id="ssl_email" name="ssl_email" value="{{ request.user.email }}"
+                                class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                placeholder="your@email.com">
+                            <p class="text-xs text-muted-foreground">
+                                Email for Let's Encrypt notifications
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 

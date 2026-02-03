@@ -46,6 +46,11 @@ class Container(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='stopped')
     container_id = models.CharField(max_length=255, blank=True, null=True)
     
+    # Custom Domain & SSL
+    custom_domain = models.CharField(max_length=255, blank=True, null=True, help_text="Custom domain (e.g., duplicati.mxcluster.com)")
+    ssl_enabled = models.BooleanField(default=False, help_text="SSL/HTTPS enabled")
+    ssl_email = models.EmailField(blank=True, null=True, help_text="Email for Let's Encrypt notifications")
+    
     # Metadata
     description = models.TextField(blank=True)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name='containers')

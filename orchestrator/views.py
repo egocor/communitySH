@@ -137,6 +137,12 @@ class InstanceCreateView(LoginRequiredMixin, CreateView):
         return kwargs
     
     def form_valid(self, form):
+        from django.contrib import messages
+        
+        # Get form data for auto-configuration
+        auto_configure = form.cleaned_data.get('auto_configure_domain', False)
+        ssl_email = form.cleaned_data.get('ssl_email', '')
+        
         # Set origin to manual
         form.instance.origin = 'manual'
         # Save the instance first
@@ -200,12 +206,10 @@ class InstanceCreateView(LoginRequiredMixin, CreateView):
                     self.object.save()
                     print(f"Updated instance branch to: {new_branch}")
                     
-                    from django.contrib import messages
                     messages.success(self.request, f'✅ Rama de GitHub "{new_branch}" creada exitosamente')
                     
                 except subprocess.CalledProcessError as e:
                     print(f"❌ Git command failed: {e.stderr}")
-                    from django.contrib import messages
                     messages.warning(self.request, f'Instancia creada pero no se pudo crear la rama en GitHub')
                 except Exception as e:
                     print(f"❌ Unexpected error: {str(e)}")
@@ -221,8 +225,50 @@ class InstanceCreateView(LoginRequiredMixin, CreateView):
         service = DockerService()
         try:
             service.deploy_instance(self.object)
+            
+            # Wait a moment for container to get port assigned
+            import time
+            time.sleep(3)
+            
+            # Reload instance to get assigned port
+            self.object.refresh_from_db()
+            
+            # Configure Nginx and SSL automatically if requested
+            if auto_configure and self.object.custom_domain and self.object.port:
+                print("=" * 50)
+                print("CONFIGURING NGINX AND SSL AUTOMATICALLY")
+                print("=" * 50)
+                print(f"Domain: {self.object.custom_domain}")
+                print(f"Port: {self.object.port}")
+                print(f"Email: {ssl_email or self.request.user.email}")
+                
+                from .services import NginxService
+                nginx_service = NginxService()
+                
+                email_to_use = ssl_email or self.request.user.email
+                
+                success, message = nginx_service.configure_nginx_for_instance(
+                    self.object,
+                    self.object.custom_domain,
+                    self.object.port,
+                    email_to_use
+                )
+                
+                if success:
+                    self.object.ssl_enabled = True
+                    self.object.ssl_email = email_to_use
+                    self.object.save()
+                    messages.success(self.request, f'✅ {message}')
+                    print(f"✅ {message}")
+                else:
+                    messages.warning(self.request, f'⚠️ {message}')
+                    print(f"⚠️ {message}")
+                
+                print("=" * 50)
+            
         except Exception as e:
             print(f"Error deploying instance: {e}")
+            messages.error(self.request, f'Error al desplegar instancia: {str(e)}')
         
         # Send email notification
         from .email_notifications import send_instance_notification
@@ -511,6 +557,13 @@ def instance_delete(request, pk):
         # Send email notification before deleting
         from .email_notifications import send_instance_notification
         send_instance_notification('deleted', instance, request.user)
+        
+        # Remove Nginx configuration if exists
+        if instance.custom_domain:
+            from .services import NginxService
+            nginx_service = NginxService()
+            success, message = nginx_service.remove_nginx_config(instance)
+            print(f"Nginx cleanup: {message}")
         
         service = DockerService()
         service.delete_instance(instance)
